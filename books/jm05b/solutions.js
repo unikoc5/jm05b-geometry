@@ -766,5 +766,25 @@ export const SOLUTIONS = [
   },
 ];
 
-// Every answer's buttons go on the nearest blank paper.
-for (const s of SOLUTIONS) s.ctlAt ??= "auto";
+// Q1–Q14: one vertical stack under that question's number, same button size.
+// The narrowest gap (Q10, number to figure) still clears a 24px button, so none are shrunk.
+const UNDER = {
+  q1: [32, 502], q2: [302, 502],
+  q3: [32, 662], q4: [302, 662],
+  q5: [32, 98], q6: [302, 98],
+  q7: [32, 300], q8: [302, 300],
+  q9: [32, 472], q10: [302, 472],
+  q11: [32, 624], q12: [302, 624],
+  q13: [32, 92], q14: [302, 92],
+};
+const TALL = new Set(["q8", "q9", "q10", "q13"]);
+const FIVE = new Set(["q7", "q8", "q13"]);
+for (const s of SOLUTIONS) {
+  if (UNDER[s.id]) {
+    s.ctlAt = UNDER[s.id];
+    s.ctlRows = FIVE.has(s.id) ? 5 : 4;
+    if (TALL.has(s.id)) s.pack = true;
+  } else {
+    s.ctlAt ??= "auto";
+  }
+}

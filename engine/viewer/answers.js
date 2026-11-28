@@ -519,6 +519,11 @@ function placeCtl(qa, els, q) {
     const rows = spot.rows;
     ctl.style.setProperty("--rows", rows);
     ctl.classList.toggle("side", false);
+    if (sol?.ctlScale) {
+      ctl.style.setProperty("--bw", `${(24 * sol.ctlScale).toFixed(1)}px`);
+      ctl.style.setProperty("--bh", `${(22 * sol.ctlScale).toFixed(1)}px`);
+      ctl.style.gap = `${(3 * sol.ctlScale).toFixed(1)}px`;
+    }
     ctl.style.left = `${cx - x0}px`;
     ctl.style.top = `${cy - y0}px`;
     ctl.style.right = "auto";
@@ -847,6 +852,7 @@ function split(plan, els, H) {
  */
 function fit(page, q, qa) {
   const sol = SOLUTION_BY_ID[q.id];
+  qa.classList.toggle("pack", !!sol.pack);
   const full = META[q.id].boxes.map((items, k) => ({ box: sol.boxes[k], items }));
   const parts = partColumns(page, q, full);
   if (parts) {
@@ -943,9 +949,14 @@ const FIG_MARGIN = 14;
  */
 function answerRight(q, qa, bar, wide) {
   const x0 = q.region[0];
-  const right = q.region[2] - x0 - CTL - 2;
+  const sol = SOLUTION_BY_ID[q.id];
+  // Buttons parked on the page (ctlAt) sit outside this region, so the answer
+  // keeps the full width instead of leaving an empty strip for them.
+  const parked = Array.isArray(sol?.ctlAt);
+  const reserve = parked ? 4 : CTL + 2;
+  const right = q.region[2] - x0 - reserve;
   const { width, side } = ctlGrid(qa, regionHeight(q));
-  const buttons = width + (side ? 24 : 0);
+  const buttons = parked ? 0 : width + (side ? 24 : 0);
   const pageEdge = PAGE_W - 4 - buttons - 6 - x0;
   const ink = figureLeft(qa, q.region[1], q.region[3], x0);
   const clear = ink == null ? pageEdge : ink - FIG_MARGIN - buttons - 6 - x0;
