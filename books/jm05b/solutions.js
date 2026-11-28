@@ -280,14 +280,20 @@ export const SOLUTIONS = [
   {
     id: "q22",
     // The page prints "(a)" and "(b)" itself, above its two prisms, and the
-    // blank for the answer is one band under both: one line for both parts.
+    // blank for the answer is one band under both. Each part is its own box, so
+    // the step button reveals them one at a time, side by side on that line.
     boxes: [
-      { steps: [t("(a) a rectangle.      (b) a pentagon (house shape).")] },
+      { steps: [t("(a) a rectangle.")] },
+      { steps: [t("(b) a pentagon (house shape).")] },
     ],
   },
 
   {
+    // The page prints this part's label in a column of its own. The reader
+    // reads the working (a)(i), (a)(ii) then (b) left to right, so the two
+    // columns are swapped from the printed labels' order.
     id: "q23",
+    swapParts: true,
     boxes: [
       {
         steps: [

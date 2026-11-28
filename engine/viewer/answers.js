@@ -1305,16 +1305,28 @@ function partColumns(page, q, plan) {
     }
   }
   const cols = new Set(pieces.map((p) => p.col));
-  return cols.has(-1) || cols.size !== labels.length ? null : { labels, pieces };
+  if (cols.has(-1) || cols.size !== labels.length) return null;
+  // A question may prefer its columns in working order rather than under the
+  // printed labels: the widths stay the same, only which part gets which swaps.
+  if (SOLUTION_BY_ID[q.id]?.swapParts) {
+    const xs = labels.map((l) => l.x).reverse();
+    return { labels: labels.map((l, i) => ({ ...l, x: xs[i] })), pieces };
+  }
+  return { labels, pieces };
 }
 
-/** Left and right edges of each part's column, in region coordinates; the last column ends at `right`. */
+/**
+ * Left and right edges of each part's column, in region coordinates; each
+ * column ends at the next column to its right, and the last one at `right`.
+ */
 function partBounds(q, labels, right, x0) {
   const origin = x0 ?? q.region[0];
-  return labels.map((l, i) => ({
-    x: Math.max(0, l.x - 4 - origin),
-    r: i + 1 < labels.length ? labels[i + 1].x - 4 - origin - GAP : right,
-  }));
+  const edges = labels.map((l) => Math.max(0, l.x - 4 - origin));
+  return labels.map((l, i) => {
+    const at = edges[i];
+    const next = edges.filter((e) => e > at + 1).sort((a, b) => a - b)[0];
+    return { x: at, r: next == null ? right : Math.min(next - GAP, right) };
+  });
 }
 
 /** Each part's boxes stacked in the column under its printed label, at type size k. */
@@ -1325,7 +1337,7 @@ function layoutParts(q, qa, parts, k, mode, area) {
   const draw = (bar, wide) => {
     const right = area ? area.w - CTL - 2 - bar : answerRight(q, qa, bar, wide);
     const cols = partBounds(q, parts.labels, right, area?.x);
-    inner.style.width = `${cols[cols.length - 1].r}px`;
+    inner.style.width = `${Math.max(...cols.map((c) => c.r))}px`;
     const els = renderPlan(inner, parts.pieces, q.id, true);
     const y = cols.map(() => 0);
     let cost = 0;
