@@ -385,7 +385,7 @@ function place(els, plan, W, H, flow, x0, nowrap = false, strict = false) {
       const span = Math.max(w, inkWidth(el));
       colRight = Math.max(colRight, colX + span);
       y += h + GAP;
-      if (colX + w > W + 0.5 || y - GAP > H + 0.5) ok = false;
+      if (colX + span > W + 0.5 || el.scrollWidth > el.clientWidth + 2 || y - GAP > H + 0.5) ok = false;
     });
     return ok;
   }
@@ -414,7 +414,7 @@ function place(els, plan, W, H, flow, x0, nowrap = false, strict = false) {
     const h = el.offsetHeight;
     rowH = Math.max(rowH, h);
     x += span() + GAP;
-    if (rowTop + h > H + 0.5) ok = false;
+    if (span() > W + 2 || el.scrollWidth > el.clientWidth + 2 || rowTop + h > H + 0.5) ok = false;
   });
   return ok;
 }
@@ -861,12 +861,13 @@ function fit(page, q, qa) {
   }
   const x0 = q.region[0];
   const H = regionHeight(q);
+  const k = BASE * (sol.scale ?? 1);
   // One control column stays clear. The width also stops a margin short of a
   // figure beside the region, so the working and the step buttons leave it clear.
   const W = answerRight(q, qa, 0, false);
   const inner = qa.querySelector(".qa-in");
   inner.style.width = `${W}px`;
-  inner.style.setProperty("--k", BASE);
+  inner.style.setProperty("--k", k);
   const fractions = full.some((b) => b.items.some((e) => /\\[dt]?frac/.test(e.step.m ?? "")));
   const attempt = (tight) => {
     qa.classList.toggle("tight", tight);
@@ -892,7 +893,7 @@ function fit(page, q, qa) {
       return;
     }
   }
-  flowFit(q, qa, BASE, "scroll");
+  flowFit(q, qa, k, "scroll");
 }
 
 /**
