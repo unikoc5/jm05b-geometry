@@ -1,0 +1,24 @@
+{
+  "slides": [
+    {
+      "id": "jm1517",
+      "form": "S3",
+      "code": "JM15 + JM17",
+      "title": "Congruence and Similarity Intensive Class",
+      "topic": "Congruence Similarity Manim slides",
+      "year": 2025,
+      "href": "books/jm1517/class/slides.html",
+      "cover": "books/jm1517/class/thumbs/S01.jpg"
+    },
+    {
+      "id": "jm3031",
+      "form": "S3",
+      "code": "JM30 + JM31",
+      "title": "Probability Intensive Class",
+      "topic": "Probability counting tables tree diagrams Manim slides",
+      "year": 2026,
+      "href": "books/jm3031/class/slides.html",
+      "cover": "books/jm3031/class/thumbs/S01.jpg"
+    }
+  ]
+}

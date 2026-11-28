@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Maths Ebooks">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <link rel="icon" type="image/png" href="assets/icon-180.png">
+  <meta name="theme-color" content="#163a86">
+  <title>Maths Solution Ebooks</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <style>
+    :root { --navy: #163a86; --paper: #f3efe6; --ink: #1c1c1c; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 15px/1.4 -apple-system, "Segoe UI", Calibri, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) 24px env(safe-area-inset-left);
+    }
+    header { background: var(--navy); color: #fff; padding: 18px 24px 16px; }
+    header h1 { margin: 0; font-size: 22px; }
+    header p { margin: 4px 0 0; opacity: 0.8; font-size: 13px; }
+    .bar { display: flex; gap: 10px; align-items: center; padding: 14px 24px 0; flex-wrap: wrap; }
+    .bar input {
+      flex: 1; min-width: 200px; max-width: 420px; font: inherit; padding: 9px 12px;
+      border: 1px solid #cfc8b8; border-radius: 10px; background: #fff;
+    }
+    .continue { color: var(--navy); font-weight: 600; text-decoration: none; padding: 8px 12px; border-radius: 10px; background: #fff; border: 1px solid #d8d1c2; }
+    .continue[hidden] { display: none; }
+    main { padding: 4px 24px; }
+    h2 { font-size: 15px; color: #5b6170; margin: 22px 0 10px; letter-spacing: 0.02em; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
+    .card {
+      display: flex; flex-direction: column; text-decoration: none; color: inherit; background: #fff;
+      border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); transition: transform 0.12s;
+    }
+    .card:active { transform: scale(0.98); }
+    .card img { width: 100%; aspect-ratio: 595 / 842; object-fit: cover; background: #eee; display: block; }
+    .card div { padding: 8px 10px 10px; }
+    .card strong { display: block; font-size: 14px; }
+    .card span { font-size: 12.5px; color: #5b6170; }
+    .card em { font-style: normal; font-size: 11px; color: #b04a00; }
+    .grid.wide { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+    .grid.wide .card img { aspect-ratio: 16 / 9; background: #000; }
+    .empty { color: #5b6170; padding: 20px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Maths Solution Ebooks</h1>
+    <p>Step-by-step solutions on the original notes, with Apple Pencil ink.</p>
+  </header>
+  <div class="bar">
+    <input id="filter" type="search" placeholder="Find a chapter, code or topic…" autocomplete="off">
+    <a id="continue" class="continue" hidden></a>
+  </div>
+  <main id="shelf"></main>
+  <script type="module">
+    const shelf = document.getElementById("shelf");
+    const filter = document.getElementById("filter");
+    const { books: ids } = await fetch("books/catalog.json").then((r) => r.json());
+    const books = (await Promise.all(ids.map((id) =>
+      fetch(`books/${id}/book.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)))).filter(Boolean);
+    const { slides = [] } = await fetch("books/slides.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    const name = (b) => [b.code, b.title].filter(Boolean).join(" ");
+    const href = (b) => `reader.html?book=${encodeURIComponent(b.id)}`;
+
+    let last = null;
+    try { last = localStorage.getItem("library-last"); } catch { /* private mode */ }
+    const lastBook = books.find((b) => b.id === last);
+    if (lastBook) {
+      const link = document.getElementById("continue");
+      link.href = href(lastBook);
+      link.textContent = `Continue: ${name(lastBook)}`;
+      link.hidden = false;
+    }
+
+    function card(b, link, cover) {
+      const card = document.createElement("a");
+      card.className = "card";
+      card.href = link;
+      const img = document.createElement("img");
+      img.src = cover;
+      img.alt = "";
+      img.loading = "lazy";
+      const text = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = b.title;
+      const meta = document.createElement("span");
+      meta.textContent = [b.code, b.year].filter(Boolean).join(" · ");
+      text.append(title, meta);
+      if (b.status && b.status !== "live") {
+        const tag = document.createElement("em");
+        tag.textContent = ` ${b.status}`;
+        meta.append(tag);
+      }
+      card.append(img, text);
+      return card;
+    }
+
+    function render() {
+      const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
+      const match = (b) => {
+        const hay = [b.form, b.code, b.title, b.topic, b.year].join(" ").toLowerCase();
+        return words.every((w) => hay.includes(w));
+      };
+      const shown = books.filter(match);
+      const decks = slides.filter(match);
+      shelf.replaceChildren();
+      if (!shown.length && !decks.length) {
+        shelf.innerHTML = '<p class="empty">No chapters match.</p>';
+        return;
+      }
+      const forms = [...new Set(shown.map((b) => b.form || "Other"))].sort();
+      for (const form of forms) {
+        const h = document.createElement("h2");
+        h.textContent = form;
+        const grid = document.createElement("div");
+        grid.className = "grid";
+        for (const b of shown.filter((x) => (x.form || "Other") === form).sort((a, c) => name(a).localeCompare(name(c)))) {
+          grid.append(card(b, href(b), `books/${b.id}/pages/p01.jpg`));
+        }
+        shelf.append(h, grid);
+      }
+      if (decks.length) {
+        const h = document.createElement("h2");
+        h.textContent = "Slides";
+        const grid = document.createElement("div");
+        grid.className = "grid wide";
+        for (const s of decks) grid.append(card(s, s.href, s.cover));
+        shelf.append(h, grid);
+      }
+    }
+    filter.addEventListener("input", render);
+    render();
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
