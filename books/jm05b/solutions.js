@@ -280,10 +280,9 @@ export const SOLUTIONS = [
   {
     id: "q22",
     // The page prints "(a)" and "(b)" itself, above its two prisms, and the
-    // blank for the answer is one band under both: one line, side by side.
+    // blank for the answer is one band under both: one line for both parts.
     boxes: [
-      { steps: [t("(a)  a rectangle.")] },
-      { steps: [t("(b)  a pentagon (house shape).")] },
+      { steps: [t("(a) a rectangle.      (b) a pentagon (house shape).")] },
     ],
   },
 
@@ -766,6 +765,6 @@ const PACK = new Set([...TALL, "q29", "q30", "q36", "q40", "q41"]);
 const SCALE = { q8: 0.8, q10: 0.92, q11: 0.9, q12: 0.88, q29: 0.78, q30: 0.75, q36: 0.82, q40: 0.62, q41: 0.65 };
 for (const s of SOLUTIONS) {
   s.ctlAt = "auto";
-  if (PACK.has(s.id)) s.pack = true;
+  s.pack = true;
   if (SCALE[s.id]) s.scale = SCALE[s.id];
 }

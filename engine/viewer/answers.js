@@ -2,6 +2,8 @@ import { BOOK, SOLUTION_BY_ID, hasGraphic, hasGuide } from "../book.js";
 import { guideButton } from "./guide.js";
 
 const GAP = 7;
+/** Padding under the last step may hang over the edge; only a step that is cut counts. */
+const TAIL = 7;
 const CTL = 30;
 /** Room for the scroll bar between an answer that scrolls and its controls. */
 const BAR = 10;
@@ -476,7 +478,7 @@ function place(els, plan, W, H, flow, x0, nowrap = false, strict = false) {
       const span = Math.max(w, inkWidth(el));
       colRight = Math.max(colRight, colX + span);
       y += h + GAP;
-      if (colX + span > W + 0.5 || el.scrollWidth > el.clientWidth + 2 || y - GAP > H + 0.5) ok = false;
+      if (colX + span > W + 0.5 || el.scrollWidth > el.clientWidth + 2 || y - GAP > H + TAIL) ok = false;
     });
     return ok;
   }
@@ -505,7 +507,7 @@ function place(els, plan, W, H, flow, x0, nowrap = false, strict = false) {
     const h = el.offsetHeight;
     rowH = Math.max(rowH, h);
     x += span() + GAP;
-    if (span() > W + 2 || el.scrollWidth > el.clientWidth + 2 || rowTop + h > H + 0.5) ok = false;
+    if (span() > W + 2 || el.scrollWidth > el.clientWidth + 2 || rowTop + h > H + TAIL) ok = false;
   });
   return ok;
 }
@@ -555,7 +557,7 @@ function placeWrap(els, plan, W, H) {
     el.style.top = `${rowTop}px`;
     rowH = Math.max(rowH, h);
     x += w + GAP;
-    if (rowTop + h > H + 0.5) return false;
+    if (rowTop + h > H + TAIL) return false;
   }
   return true;
 }
@@ -998,8 +1000,11 @@ function fit(page, q, qa) {
   // The strip kept for the step buttons is given back when the working needs it.
   const widths = area.w > 220 ? [area.w - CTL - 2, area.w - 4] : [area.w - 4];
   // A whole answer at the book's size, then a shade smaller rather than a
-  // scroll bar: the reader asked for one type size, not two or three.
+  // scroll bar: the reader asked for one type size, not two or three. Below
+  // about three quarters of the book's size it is too small to read, so there
+  // the answer scrolls instead.
   for (const kk of [k, k * 0.94, k * 0.87]) {
+    if (kk < 0.72) break;
     for (const W of widths) {
       // Stacked fractions keep their breathing room unless only the tight spacing fits.
       if (attempt(W, kk, false) || (fractions && attempt(W, kk, true))) {
@@ -1170,17 +1175,31 @@ function finish(q, qa, els, used, mode, area) {
     qa.flowUsed = used;
     qa.style.height = `${Math.max(H, used)}px`;
   } else {
-    const scroll = used > H + 0.5;
+    // Only scroll when a step is actually hidden: the padding under the last
+    // line must not by itself bring up a scroll bar.
+    const foot = contentFoot(inner);
+    const scroll = foot > H + 1;
     qa.classList.toggle("scroll", scroll);
     inner.style.setProperty("--used", `${Math.ceil(used)}px`);
     // An answer that has to scroll stops at the foot of a step, never halfway
     // through one, so no line is cut in two.
     if (scroll) {
-      const foot = lastLineFoot(inner, H);
-      if (foot > 24) inner.style.height = `${foot}px`;
+      const cut = lastLineFoot(inner, H);
+      if (cut > 24) inner.style.height = `${cut}px`;
     }
   }
   placeCtl(qa, els, q, area || { x: q.region[0], y: q.region[1], w: regionHeightW(q), h: H }, area ? area.w - CTL - 2 : q.region[2] - q.region[0]);
+}
+
+/** Foot of the last step in the answer window's own coordinates. */
+function contentFoot(inner) {
+  let foot = 0;
+  for (const box of inner.children) {
+    for (const line of box.children) {
+      foot = Math.max(foot, box.offsetTop + line.offsetTop + line.offsetHeight);
+    }
+  }
+  return foot;
 }
 
 /** Lowest step foot that still fits in `H`, in the answer window's own coordinates. */
