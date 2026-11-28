@@ -1346,7 +1346,12 @@ async function main() {
       if (sheet) scrollToSheet(sheet);
     }
   };
+  if (new URLSearchParams(location.search).has("all")) revealAll(totalSteps);
   openHash();
+  if (new URLSearchParams(location.search).has("probe")) {
+    const { probe } = await import("./probe.js");
+    setTimeout(() => probe(world, state.layout), 1200);
+  }
   window.addEventListener("hashchange", openHash);
   navigator.storage?.persist?.().catch(() => {});
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {

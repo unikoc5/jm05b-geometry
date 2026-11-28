@@ -355,8 +355,99 @@ function renderPlan(inner, plan, id, wrap = false) {
   return [...inner.children];
 }
 
+/** Printed marks darker than this (sum of red, green and blue) are not paper. */
+const INK_DARK = 560;
+const AREA_MIN = 96;
+
 /**
- * Absolutely positions the boxes; returns true when everything fits in W × H.
+ * Blank paper for one answer, in page points: the region grown over paper that
+ * carries no printed ink, then the first block in it wide enough for a line.
+ * Keeping off the ink is what stops an answer from running over a printed
+ * figure, the question above it or the next question's wording.
+ */
+export function answerArea(q, qa) {
+  const [rx0, ry0, rx1, ry1] = q.region;
+  const fit = { x: rx0, y: ry0, w: rx1 - rx0, h: regionHeight(q) };
+  const img = qa.closest(".sheet")?.querySelector("img.bg");
+  const sum = img && inkTable(img, true);
+  const page = PAGE_OF.get(q.id);
+  if (!sum || !page) return fit;
+  const cols = Math.round(PAGE_W) + 1;
+  const ink = (a, b, c, d) => {
+    const x0 = Math.max(0, Math.floor(a));
+    const y0 = Math.max(0, Math.floor(b));
+    const x1 = Math.min(cols - 1, Math.ceil(c));
+    const y1 = Math.min(Math.round(PAGE_H), Math.ceil(d));
+    if (x1 <= x0 || y1 <= y0) return 0;
+    return sum[y1 * cols + x1] - sum[y0 * cols + x1] - sum[y1 * cols + x0] + sum[y0 * cols + x0];
+  };
+  // Paper within this many points of a printed mark is not used, so the
+  // working never touches a figure or a line of the question.
+  const CLEAR = 4;
+  const blank = (x, y, w, h) => ink(x - CLEAR, y - CLEAR, x + w + CLEAR, y + h + CLEAR) === 0;
+  // Another answer to the right or below stops the growth before it can reach it.
+  let right = PAGE_W - 10;
+  let below = Math.round(PAGE_H) - 6;
+  for (const o of page.questions) {
+    if (o === q || !SOLUTION_BY_ID[o.id]) continue;
+    const [a, b, c, d] = o.region;
+    const e = d + (o.space || 0);
+    if (b - 3 < ry1 && e + 3 > ry0 && a >= rx1 - 2) right = Math.min(right, a - 5);
+    if (a - 3 < rx1 && c + 3 > rx0 && b >= ry1 - 2) below = Math.min(below, b - 5);
+  }
+  right = Math.max(right, rx1);
+  below = Math.max(below, ry1);
+  const runW = (x, y, h) => {
+    let r = x;
+    while (r + 2 <= right && blank(r, y, 2, h)) r += 2;
+    return r - x;
+  };
+  const runH = (x, y, w) => {
+    let b = y;
+    while (b + 2 <= below && blank(x, b, w, 2)) b += 2;
+    return b - y;
+  };
+  const widest = (y, from, to) => {
+    let best = null;
+    for (let x = from; x + AREA_MIN <= to; x += 4) {
+      if (!blank(x, y, AREA_MIN, 6)) continue;
+      const w = AREA_MIN + runW(x + AREA_MIN, y, 6);
+      if (!best || w > best.w) best = { x, y, w };
+    }
+    return best;
+  };
+  // A clean region is the answer's home: it is where the book prints the
+  // labels the working belongs to. It only grows over paper that is still free.
+  if (blank(rx0, ry0, rx1 - rx0, ry1 - ry0)) {
+    const w = rx1 - rx0 + runW(rx1, ry0, ry1 - ry0);
+    return { x: rx0, y: ry0, w, h: ry1 - ry0 + runH(rx0, ry1, w) };
+  }
+  // The roomiest blank block near the region: wide enough for a whole line, and
+  // as deep as the paper allows, so an answer needs no scrolling and no shrink.
+  let best = null;
+  let bestScore = 0;
+  const scanTo = Math.min(below, Math.round(PAGE_H) - 10);
+  for (let y = ry0; y <= scanTo - 20; y += 2) {
+    const block = widest(y, rx0, Math.max(rx1, rx0 + AREA_MIN)) || widest(y, rx1, right);
+    if (!block) continue;
+    const h = runH(block.x, block.y, block.w);
+    if (h < 20) continue;
+    const out = block.x > rx1 ? 0.7 : 1;
+    // Width counts for more than depth: a tall slot between two figures is
+    // worse than a shallow band under them, because lines cannot be short.
+    const score = Math.pow(Math.min(block.w, 460), 1.6) * Math.min(h, 150) * out;
+    if (score > bestScore) {
+      bestScore = score;
+      best = { ...block, h };
+    }
+  }
+  if (best) return best;
+  const h = Math.max(regionHeight(q), runH(fit.x, fit.y, fit.w));
+  return { ...fit, h };
+}
+
+/**
+ * Absolutely positions the boxes; returns true when everything fits in W ? H.
  * With `strict`, a column box that would have to wrap its lines does not fit.
  */
 function place(els, plan, W, H, flow, x0, nowrap = false, strict = false) {
@@ -495,75 +586,65 @@ function ctlGrid(qa, h) {
 }
 
 /**
- * Puts the controls just right of the boxes; a side counter may stick out past
- * the region. An answer that scrolls is clipped at its right edge, with the
- * scroll bar between it and the controls. Neither the boxes nor the buttons
- * may cross a figure beside the region.
- *
- * Figure detection uses only the printed region (`q.region`), not the opened
- * `space` below it: that band is blank paper, and scanning the uncut page
- * there would see the next question and shove the buttons onto the answer.
+ * Puts the controls in blank paper: first choice the strip kept at the right
+ * of the answer, then the nearest clear spot on the page. A spot that a figure
+ * or another answer covers is never used, and the buttons are one column
+ * whenever the region is tall enough for them.
  */
-function placeCtl(qa, els, q) {
+function placeCtl(qa, els, q, area, W) {
   const ctl = qa.querySelector(".ctl");
-  const sol = q && SOLUTION_BY_ID[q.id];
   const x0 = parseFloat(qa.style.left) || 0;
-  const y0 = parseFloat(qa.style.top) || 0;
-  const spot = sol?.ctlAt === "auto" ? freeSpot(qa, q, ctl) : sol?.ctlAt ? { at: sol.ctlAt, rows: sol.ctlRows ?? 1 } : null;
+  const count = ctl.querySelectorAll("button").length;
+  // The scroll bar sits between the working and the buttons, never on the text.
+  const bar = qa.querySelector(".qa-bar");
+  const inkRight = els.reduce((m, el) => Math.max(m, el.offsetLeft + inkWidth(el)), 0);
+  const inkFoot = els.reduce((m, el) => Math.max(m, el.offsetTop + el.offsetHeight), 0);
+  if (bar) {
+    bar.style.left = `${area.x - x0 + Math.min(W, Math.max(inkRight, 12)) + 2}px`;
+    bar.style.height = `${Math.min(area.h, Math.max(inkFoot, 24))}px`;
+  }
+  const spot = freeSpot(qa, q, ctl, area);
   // Until the page image loads there is no telling where blank paper is.
   ctl.style.visibility = spot?.pending ? "hidden" : "";
   if (spot?.pending) return;
-  // Page point: park the buttons in a clear spot (may sit outside the region).
   if (spot) {
     const [cx, cy] = spot.at;
-    const rows = spot.rows;
-    ctl.style.setProperty("--rows", rows);
+    ctl.style.setProperty("--rows", spot.rows);
     ctl.classList.toggle("side", false);
-    if (sol?.ctlScale) {
-      ctl.style.setProperty("--bw", `${(24 * sol.ctlScale).toFixed(1)}px`);
-      ctl.style.setProperty("--bh", `${(22 * sol.ctlScale).toFixed(1)}px`);
-      ctl.style.gap = `${(3 * sol.ctlScale).toFixed(1)}px`;
-    }
     ctl.style.left = `${cx - x0}px`;
-    ctl.style.top = `${cy - y0}px`;
+    ctl.style.top = `${cy - (parseFloat(qa.style.top) || 0)}px`;
     ctl.style.right = "auto";
     ctl.dataset.home = ctl.style.left;
     return;
   }
-  const { rows, side, width } = ctlGrid(qa, qa.offsetHeight);
+  const rows = Math.max(1, Math.min(count, Math.floor(area.h / 25)));
+  const cols = Math.ceil(count / rows);
   ctl.style.setProperty("--rows", rows);
-  ctl.classList.toggle("side", side);
-  const right = els.reduce((m, el) => Math.max(m, el.offsetLeft + inkWidth(el)), 0);
-  const bar = qa.classList.contains("scroll") ? BAR : 0;
-  if (bar) {
-    qa.querySelector(".qa-in").style.width = `${Math.ceil(right) + 2}px`;
-    qa.querySelector(".qa-bar").style.left = `${Math.ceil(right) + 3}px`;
-  }
-  const buttons = width + (side ? 24 : 0);
-  const limit = qa.offsetWidth - buttons;
-  const yBand0 = q ? q.region[1] : y0;
-  const yBand1 = q ? q.region[3] : y0 + qa.offsetHeight;
-  const fig = figureLeft(qa, yBand0, yBand1, x0);
-  const figLimit = fig == null ? Infinity : fig - x0 - FIG_MARGIN - buttons;
-  // Sit just right of the answer ink. If the strip beside a figure is too
-  // tight, still keep that gap from the text — never slide to x=0 over it.
-  const prefer = right + 6 + bar;
-  const left = Math.min(prefer, limit, figLimit);
-  ctl.style.left = `${Math.max(prefer, left)}px`;
-  ctl.style.top = "0px";
+  ctl.classList.toggle("side", false);
+  const left = Math.min(area.x - x0 + W + 5, PAGE_W - 12 - cols * 27 - x0);
+  ctl.style.left = `${Math.max(area.x - x0, left)}px`;
+  ctl.style.top = `${area.y - (parseFloat(qa.style.top) || 0)}px`;
   ctl.style.right = "auto";
   ctl.dataset.home = ctl.style.left;
 }
 
 /** Page each answer region was built on, for finding blank paper around it. */
 const PAGE_OF = new Map();
-/** Summed-area table of dark page pixels, 1 px per point. */
-const INK_SUM = new WeakMap();
 
-function inkSum(img) {
-  if (INK_SUM.has(img)) return INK_SUM.get(img);
+/** Summed-area table of dark page pixels, for layout checks outside this module. */
+export function inkTable(img, dark = false) {
+  return inkSum(img, dark);
+}
+
+const SUMS = new WeakMap();
+
+function inkSum(img, dark = false) {
+  let byKind = SUMS.get(img);
+  if (!byKind) SUMS.set(img, (byKind = new Map()));
+  if (byKind.has(dark)) return byKind.get(dark);
   const data = pagePixels(img);
   if (!data) return null;
+  const limit = dark ? 560 : 690;
   const w = Math.round(PAGE_W);
   const h = Math.round(PAGE_H);
   const s = new Uint32Array((w + 1) * (h + 1));
@@ -571,12 +652,13 @@ function inkSum(img) {
     let row = 0;
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      // Light enough to catch the grey answer lines, not just black text.
-      if (data[i] + data[i + 1] + data[i + 2] < 690) row++;
+      // The light table also catches the grey answer rules; the dark one only
+      // printed words and figures, which is what an answer must keep off.
+      if (data[i] + data[i + 1] + data[i + 2] < limit) row++;
       s[(y + 1) * (w + 1) + x + 1] = s[y * (w + 1) + x + 1] + row;
     }
   }
-  INK_SUM.set(img, s);
+  byKind.set(dark, s);
   return s;
 }
 
@@ -608,6 +690,17 @@ function freeSpot(qa, q, ctl) {
     return [rx0 + (r.left - box.left) / k, ry0 + (r.top - box.top) / k, rx0 + (r.right - box.left) / k, ry0 + (r.bottom - box.top) / k];
   });
   block.push(...own);
+  // Every other answer on the sheet is taken too: a button never lands on working.
+  const sheet = qa.closest(".sheet");
+  if (sheet) {
+    const base = sheet.getBoundingClientRect();
+    const ks = base.width / PAGE_W;
+    for (const el of sheet.querySelectorAll(".qa .abox:not(.stack-at)")) {
+      if (el.closest(".qa") === qa) continue;
+      const r = el.getBoundingClientRect();
+      block.push([(r.left - base.left) / ks, (r.top - base.top) / ks, (r.right - base.left) / ks, (r.bottom - base.top) / ks]);
+    }
+  }
   const n = ctl.querySelectorAll("button").length;
   const near = own.length ? [Math.max(...own.map((r) => r[2])), Math.min(...own.map((r) => r[1]))] : [rx1, ry0];
   const pad = 3;
@@ -616,6 +709,7 @@ function freeSpot(qa, q, ctl) {
   const figBand1 = Math.min(ry0 + 6, qTop + 78, Math.round(PAGE_H));
   const figX = figureLeft(qa, figBand0, figBand1, rx0);
   const fits = (x, y, W, H) => {
+    if (x < 8 || x + W > PAGE_W - 8 || y < 4 || y + H > PAGE_H - 4) return false;
     const X0 = x - pad, Y0 = y - pad, X1 = x + W + pad, Y1 = y + H + pad;
     if (block.some(([a, b, c, d]) => X0 < c && X1 > a && Y0 < d && Y1 > b)) return false;
     if (ink(X0, Y0, X1, open ? Math.min(Y1, ry1) : Y1)) return false;
@@ -651,8 +745,8 @@ function freeSpot(qa, q, ctl) {
     };
     const best =
       scan(rx0, Math.min(rx1 - W, PAGE_W - 15), ry0) ??
-      (figX == null ? scan(Math.min(rx1 + 6, PAGE_W - 15 - W), PAGE_W - 15, ry0) : null) ??
-      scan(20, PAGE_W - 15, ry0 - 40);
+      scan(Math.min(rx1 + 6, PAGE_W - 15 - W), PAGE_W - 15, ry0) ??
+      scan(20, PAGE_W - 15, Math.max(ry0 - 40, 10));
     if (best) return { at: best.at, rows };
   }
   return null;
@@ -846,63 +940,107 @@ function split(plan, els, H) {
 }
 
 /**
- * Sets one answer at the book's type size. It keeps the authored layout when
- * that fits the region, then tries long equations broken before "=", then tall
- * boxes cut into side-by-side columns; otherwise the answer scrolls in its region.
+ * Sets one answer at the book's type size on the blank paper beside its
+ * question. It keeps the authored layout when that fits, then tries long
+ * equations broken before "=", then tall boxes cut into side-by-side columns;
+ * otherwise the answer scrolls in the space it has.
  */
 function fit(page, q, qa) {
   const sol = SOLUTION_BY_ID[q.id];
   qa.classList.toggle("pack", !!sol.pack);
   const full = META[q.id].boxes.map((items, k) => ({ box: sol.boxes[k], items }));
+  const pinned = sol.boxes.every((b) => b.bare);
+  // Answers pinned onto a printed grid keep the region itself: their cells are
+  // placed at page points, so the window may not move under them. It may only
+  // grow downwards, to keep the last row's padding from being clipped.
+  let area;
+  if (pinned) {
+    const span = answerArea(q, qa);
+    area = {
+      x: q.region[0],
+      y: q.region[1],
+      w: Math.max(q.region[2] - q.region[0], span.x + span.w - q.region[0]),
+      h: Math.max(regionHeight(q), span.y + span.h - q.region[1]),
+    };
+  } else {
+    area = answerArea(q, qa);
+  }
+  applyArea(q, qa, area);
   const parts = partColumns(page, q, full);
   if (parts) {
-    layoutParts(q, qa, parts, BASE, "scroll");
+    layoutParts(q, qa, parts, BASE, "scroll", area);
     return;
   }
-  const x0 = q.region[0];
-  const H = regionHeight(q);
+  const H = area.h;
   const k = BASE * (sol.scale ?? 1);
-  // One control column stays clear. The width also stops a margin short of a
-  // figure beside the region, so the working and the step buttons leave it clear.
-  const W = answerRight(q, qa, 0, false);
   const inner = qa.querySelector(".qa-in");
-  inner.style.width = `${W}px`;
-  inner.style.setProperty("--k", k);
   const fractions = full.some((b) => b.items.some((e) => /\\[dt]?frac/.test(e.step.m ?? "")));
-  const attempt = (tight) => {
+  const attempt = (W, kk, tight) => {
+    inner.style.width = `${W}px`;
+    inner.style.setProperty("--k", kk);
     qa.classList.toggle("tight", tight);
-    return place(renderPlan(inner, full, q.id), full, W, H, sol.flow, x0, sol.nowrap);
+    return place(renderPlan(inner, full, q.id), full, W, H, sol.flow, area.x, sol.nowrap);
   };
-  const attemptWrap = (tight) => {
+  const attemptWrap = (W, tight) => {
     if (sol.nowrap || sol.flow === "col" || sol.flow === "row") return false;
+    inner.style.width = `${W}px`;
     qa.classList.toggle("tight", tight);
     return placeWrap(renderPlan(inner, full, q.id, true), full, W, H);
   };
-  const columns = (tight) => {
+  const columns = (W, tight) => {
     if (sol.nowrap || sol.flow === "row") return false;
     qa.classList.toggle("tight", tight);
     const els = renderPlan(inner, full, q.id);
     for (const el of els) Object.assign(el.style, { width: "max-content", maxWidth: "none" });
     const cols = split(full, els, H);
-    return !!cols && place(renderPlan(inner, cols, q.id), cols, W, H, "col", x0, false, true);
+    return !!cols && place(renderPlan(inner, cols, q.id), cols, W, H, "col", area.x, false, true);
   };
-  // Stacked fractions keep their breathing room unless only the tight spacing fits.
-  for (const tryIt of [attempt, attemptWrap, columns]) {
-    if (tryIt(false) || (fractions && tryIt(true))) {
-      placeCtl(qa, [...inner.children], q);
-      return;
+  // The strip kept for the step buttons is given back when the working needs it.
+  const widths = area.w > 220 ? [area.w - CTL - 2, area.w - 4] : [area.w - 4];
+  // A whole answer at the book's size, then a shade smaller rather than a
+  // scroll bar: the reader asked for one type size, not two or three.
+  for (const kk of [k, k * 0.94, k * 0.87]) {
+    for (const W of widths) {
+      // Stacked fractions keep their breathing room unless only the tight spacing fits.
+      if (attempt(W, kk, false) || (fractions && attempt(W, kk, true))) {
+        placeCtl(qa, [...inner.children], q, area, W);
+        return;
+      }
+      if (attemptWrap(W, false)) {
+        placeCtl(qa, [...inner.children], q, area, W);
+        return;
+      }
+    }
+    for (const W of widths) {
+      if (columns(W, false)) {
+        placeCtl(qa, [...inner.children], q, area, W);
+        return;
+      }
     }
   }
-  flowFit(q, qa, k, "scroll");
+  inner.style.width = `${widths[0]}px`;
+  flowFit(q, qa, k, "scroll", area);
 }
 
 /**
- * Sets the whole answer at type size k in rows across the region, each equation
- * free to break before an equals sign (see fitInWidth). "grow" makes the
- * region as tall as the answer (growSheet() then opens
- * the page below it); "scroll" keeps the region and lets the answer scroll.
+ * Moves the answer window onto the blank paper found for it and sizes it, so
+ * everything inside is placed in page points at the answer area's own origin.
  */
-function flowFit(q, qa, k, mode) {
+function applyArea(q, qa, area) {
+  const dx = area.x - q.region[0];
+  const dy = area.y - q.region[1];
+  const inner = qa.querySelector(".qa-in");
+  Object.assign(inner.style, { left: `${dx}px`, top: `${dy}px`, height: `${area.h}px`, bottom: "auto" });
+  Object.assign(qa.querySelector(".qa-bar").style, { top: `${dy}px`, height: `${area.h}px`, bottom: "auto" });
+}
+
+/**
+ * Sets the whole answer at type size k in rows across the space it has, each
+ * equation free to break before an equals sign (see fitInWidth). "grow" makes
+ * the region as tall as the answer (growSheet() then opens the page below it);
+ * "scroll" keeps the region and lets the answer scroll.
+ */
+function flowFit(q, qa, k, mode, area) {
   const sol = SOLUTION_BY_ID[q.id];
   const bar = mode === "scroll" ? BAR : 0;
   const inner = qa.querySelector(".qa-in");
@@ -910,7 +1048,7 @@ function flowFit(q, qa, k, mode) {
   inner.style.setProperty("--k", k);
   const full = META[q.id].boxes.map((items, n) => ({ box: sol.boxes[n], items }));
   const draw = (wide) => {
-    const W = answerRight(q, qa, bar, wide);
+    const W = area ? area.w - CTL - 2 - bar : answerRight(q, qa, bar, wide);
     inner.style.width = `${W}px`;
     const els = renderPlan(inner, full, q.id, true);
     let x = 0;
@@ -933,11 +1071,11 @@ function flowFit(q, qa, k, mode) {
     return { els, used: rowTop + rowH + 4, cost };
   };
   let out = draw(false);
-  if (out.cost) {
+  if (out.cost && !area) {
     const wide = draw(true);
     out = wide.cost < out.cost ? wide : draw(false);
   }
-  finish(q, qa, out.els, out.used, mode);
+  finish(q, qa, out.els, out.used, mode, area);
 }
 
 /** Clear paper kept between an answer (and its step buttons) and a figure. */
@@ -1024,23 +1162,48 @@ function tuck(ln, lx, rs) {
 }
 
 /** Makes the region as tall as the answer ("grow"), or lets an answer taller than its region scroll. */
-function finish(q, qa, els, used, mode) {
-  const H = regionHeight(q);
+function finish(q, qa, els, used, mode, area) {
+  const H = area ? area.h : regionHeight(q);
+  const inner = qa.querySelector(".qa-in");
   if (mode === "grow") {
     qa.classList.add("flow");
     qa.flowUsed = used;
     qa.style.height = `${Math.max(H, used)}px`;
   } else {
-    qa.classList.toggle("scroll", used > H + 0.5);
-    qa.querySelector(".qa-in").style.setProperty("--used", `${Math.ceil(used)}px`);
+    const scroll = used > H + 0.5;
+    qa.classList.toggle("scroll", scroll);
+    inner.style.setProperty("--used", `${Math.ceil(used)}px`);
+    // An answer that has to scroll stops at the foot of a step, never halfway
+    // through one, so no line is cut in two.
+    if (scroll) {
+      const foot = lastLineFoot(inner, H);
+      if (foot > 24) inner.style.height = `${foot}px`;
+    }
   }
-  placeCtl(qa, els, q);
+  placeCtl(qa, els, q, area || { x: q.region[0], y: q.region[1], w: regionHeightW(q), h: H }, area ? area.w - CTL - 2 : q.region[2] - q.region[0]);
+}
+
+/** Lowest step foot that still fits in `H`, in the answer window's own coordinates. */
+function lastLineFoot(inner, H) {
+  let foot = 0;
+  for (const box of inner.children) {
+    for (const line of box.children) {
+      const bottom = box.offsetTop + line.offsetTop + line.offsetHeight;
+      if (bottom <= H + 0.5) foot = Math.max(foot, bottom);
+    }
+  }
+  return foot;
+}
+
+/** Width of a region in page points. */
+function regionHeightW(q) {
+  return q.region[2] - q.region[0];
 }
 
 const PART = /^\([a-h]\)$/;
 
 /**
- * Parts printed side by side ("(a)" … "(b)" on one row of the question, the
+ * Parts printed side by side ("(a)" ??"(b)" on one row of the question, the
  * first at the left margin): each part's boxes go in the column under its own
  * label. Null when the parts are printed one under another, or the boxes do not
  * open with those labels.
@@ -1075,21 +1238,22 @@ function partColumns(page, q, plan) {
 }
 
 /** Left and right edges of each part's column, in region coordinates; the last column ends at `right`. */
-function partBounds(q, labels, right) {
-  const x0 = q.region[0];
+function partBounds(q, labels, right, x0) {
+  const origin = x0 ?? q.region[0];
   return labels.map((l, i) => ({
-    x: Math.max(0, l.x - 4 - x0),
-    r: i + 1 < labels.length ? labels[i + 1].x - 4 - x0 - GAP : right,
+    x: Math.max(0, l.x - 4 - origin),
+    r: i + 1 < labels.length ? labels[i + 1].x - 4 - origin - GAP : right,
   }));
 }
 
 /** Each part's boxes stacked in the column under its printed label, at type size k. */
-function layoutParts(q, qa, parts, k, mode) {
+function layoutParts(q, qa, parts, k, mode, area) {
   const inner = qa.querySelector(".qa-in");
   qa.classList.remove("tight");
   inner.style.setProperty("--k", k);
   const draw = (bar, wide) => {
-    const cols = partBounds(q, parts.labels, answerRight(q, qa, bar, wide));
+    const right = area ? area.w - CTL - 2 - bar : answerRight(q, qa, bar, wide);
+    const cols = partBounds(q, parts.labels, right, area?.x);
     inner.style.width = `${cols[cols.length - 1].r}px`;
     const els = renderPlan(inner, parts.pieces, q.id, true);
     const y = cols.map(() => 0);
@@ -1104,14 +1268,15 @@ function layoutParts(q, qa, parts, k, mode) {
   };
   const attempt = (wide) => {
     const out = draw(0, wide);
-    return mode === "scroll" && out.used > regionHeight(q) + 0.5 ? draw(BAR, wide) : out;
+    const H = area ? area.h : regionHeight(q);
+    return mode === "scroll" && out.used > H + 0.5 ? draw(BAR, wide) : out;
   };
   let out = attempt(false);
-  if (out.cost) {
+  if (out.cost && !area) {
     const wide = attempt(true);
     out = wide.cost < out.cost ? wide : attempt(false);
   }
-  finish(q, qa, out.els, out.used, mode);
+  finish(q, qa, out.els, out.used, mode, area);
 }
 
 const PAGE_W = 595.32;
@@ -1146,7 +1311,7 @@ function pagePixels(img) {
 }
 
 /**
- * Left edge, in page points, of printed ink in the band `y0`…`y1` at or to the
+ * Left edge, in page points, of printed ink in the band `y0`?¦`y1` at or to the
  * right of `xFrom`. Null when that side of the band is blank (no figure there).
  */
 function figureLeft(qa, y0, y1, xFrom) {

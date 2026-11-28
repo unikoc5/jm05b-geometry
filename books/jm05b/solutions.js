@@ -279,25 +279,11 @@ export const SOLUTIONS = [
 
   {
     id: "q22",
+    // The page prints "(a)" and "(b)" itself, above its two prisms, and the
+    // blank for the answer is one band under both: one line, side by side.
     boxes: [
-      {
-        left: 165,
-        w: 150,
-        steps: [
-          h("(a)"),
-          t("The cross section is:"),
-          t("a rectangle."),
-        ],
-      },
-      {
-        left: 425,
-        w: 118,
-        steps: [
-          h("(b)"),
-          t("The cross section is:"),
-          t("a pentagon (house shape)."),
-        ],
-      },
+      { steps: [t("(a)  a rectangle.")] },
+      { steps: [t("(b)  a pentagon (house shape).")] },
     ],
   },
 
@@ -771,40 +757,15 @@ export const SOLUTIONS = [
   },
 ];
 
-// Q1–Q14: one vertical stack under that question's number, same button size.
-// The narrowest gap (Q10, number to figure) still clears a 24px button, so none are shrunk.
-const UNDER = {
-  q1: [32, 502], q2: [302, 502],
-  q3: [32, 662], q4: [302, 662],
-  q5: [32, 98], q6: [302, 98],
-  q7: [32, 300], q8: [302, 300],
-  q9: [32, 472], q10: [302, 472],
-  q11: [32, 624], q12: [302, 624],
-  q13: [32, 92], q14: [302, 92],
-};
+// The step buttons find their own clear spot on the page (see answers.js), so
+// no question hard-codes where they sit. A few answers still pack their lines
+// tight or run a shade smaller so a step that only just spills stays inside
+// its blank and off the next question.
 const TALL = new Set(["q8", "q9", "q10", "q13"]);
-const FIVE = new Set(["q7", "q8", "q13"]);
-// A little smaller so a line that only just spills stays inside its blank and off the next question.
+const PACK = new Set([...TALL, "q29", "q30", "q36", "q40", "q41"]);
 const SCALE = { q8: 0.8, q10: 0.92, q11: 0.9, q12: 0.88, q29: 0.78, q30: 0.75, q36: 0.82, q40: 0.62, q41: 0.65 };
-const LATER = {
-  q18: [32, 458], q19: [32, 572], q20: [32, 700], q21: [500, 378],
-  q22: [32, 530], q24: [32, 96], q25: [520, 300],
-  q26: [32, 468], q27: [32, 678], q28: [32, 108], q29: [32, 456], q30: [32, 592],
-  q32: [32, 108], q34: [32, 568], q36: [32, 198], q37: [32, 430],
-  q39: [40, 292], q40: [32, 516], q41: [32, 716],
-};
 for (const s of SOLUTIONS) {
-  if (UNDER[s.id]) {
-    s.ctlAt = UNDER[s.id];
-    s.ctlRows = FIVE.has(s.id) ? 5 : 4;
-    if (TALL.has(s.id)) s.pack = true;
-    if (SCALE[s.id]) s.scale = SCALE[s.id];
-  } else if (LATER[s.id]) {
-    s.ctlAt = LATER[s.id];
-    s.ctlRows = s.id === "q32" ? 5 : 4;
-    if (["q29", "q30", "q36", "q40", "q41"].includes(s.id)) s.pack = true;
-    if (SCALE[s.id]) s.scale = SCALE[s.id];
-  } else {
-    s.ctlAt ??= "auto";
-  }
+  s.ctlAt = "auto";
+  if (PACK.has(s.id)) s.pack = true;
+  if (SCALE[s.id]) s.scale = SCALE[s.id];
 }
