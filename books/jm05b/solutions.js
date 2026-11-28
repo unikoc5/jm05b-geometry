@@ -328,8 +328,9 @@ export const SOLUTIONS = [
       steps: [
         pin(300, 86, 490, 102, "(a) Yes", { left: true }),
         pin(300, 106, 490, 122, "(b) Yes", { left: true }),
-        pin(300, 126, 490, 142, "Uniform cross-section:", { left: true }),
-        pin(300, 142, 490, 158, "a rectangle on a trapezium.", { left: true }),
+        // The three lines under (b) read as one answer, so one tap reveals them.
+        { ...pin(300, 126, 490, 142, "Uniform cross-section:", { left: true }), with: true },
+        { ...pin(300, 142, 490, 158, "a rectangle on a trapezium.", { left: true }), with: true },
       ],
     }],
   },

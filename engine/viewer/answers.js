@@ -17,7 +17,13 @@ const BASE = BOOK.answerScale ?? 1;
 export const META = {};
 for (const [id, sol] of Object.entries(SOLUTION_BY_ID)) {
   let n = 0;
-  const boxes = sol.boxes.map((box) => box.steps.map((step) => ({ step, i: step.h ? -1 : n++ })));
+  const boxes = sol.boxes.map((box) => box.steps.map((step) => {
+    if (step.h) return { step, i: -1 };
+    // A step marked `with` is revealed by the same tap as the line above it,
+    // for an answer whose lines only make sense together.
+    if (step.with && n > 0) return { step, i: n - 1 };
+    return { step, i: n++ };
+  }));
   META[id] = { boxes, total: n };
 }
 
