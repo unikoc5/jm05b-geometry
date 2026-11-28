@@ -387,15 +387,18 @@ export function answerArea(q, qa) {
   // working never touches a figure or a line of the question.
   const CLEAR = 4;
   const blank = (x, y, w, h) => ink(x - CLEAR, y - CLEAR, x + w + CLEAR, y + h + CLEAR) === 0;
-  // Another answer to the right or below stops the growth before it can reach it.
+  // Another answer to the right, below or above stops the growth before it can
+  // reach it, so the working never runs into a neighbouring question's answer.
   let right = PAGE_W - 10;
   let below = Math.round(PAGE_H) - 6;
+  let above = 8;
   for (const o of page.questions) {
     if (o === q || !SOLUTION_BY_ID[o.id]) continue;
     const [a, b, c, d] = o.region;
     const e = d + (o.space || 0);
     if (b - 3 < ry1 && e + 3 > ry0 && a >= rx1 - 2) right = Math.min(right, a - 5);
     if (a - 3 < rx1 && c + 3 > rx0 && b >= ry1 - 2) below = Math.min(below, b - 5);
+    if (a - 3 < rx1 && c + 3 > rx0 && e <= ry0 + 2) above = Math.max(above, e + 8);
   }
   right = Math.max(right, rx1);
   below = Math.max(below, ry1);
@@ -418,38 +421,58 @@ export function answerArea(q, qa) {
     }
     return best;
   };
-  // A clean region is the answer's home: it is where the book prints the
-  // labels the working belongs to. It only grows over paper that is still free.
+  // The answer rises to meet its question: blank paper between the wording and
+  // the region is used, so a region printed low on the page leaves no gap. The
+  // rise is contiguous, so it can never hop over printed ink to a far band.
+  const floorY = Math.max(above, ry0 - 240);
+  const rise = () => {
+    let y = ry0;
+    while (y - 2 >= floorY && blank(rx0, y - 2, rx1 - rx0, 2)) y -= 2;
+    return y;
+  };
+  // A clean region is the answer's home: it is where the book prints the labels
+  // the working belongs to. It only grows over paper that is still free.
   if (blank(rx0, ry0, rx1 - rx0, ry1 - ry0)) {
-    const w = rx1 - rx0 + runW(rx1, ry0, ry1 - ry0);
-    return { x: rx0, y: ry0, w, h: ry1 - ry0 + runH(rx0, ry1, w) };
+    const y = rise();
+    const w = rx1 - rx0 + runW(rx1, y, ry1 - y);
+    return { x: rx0, y, w, h: ry1 - y + runH(rx0, ry1, w) };
   }
-  // The roomiest blank block near the region: wide enough for a whole line, and
-  // as deep as the paper allows, so an answer needs no scrolling and no shrink.
+  // Once a block is chosen, it may still slide up over blank paper: the gap
+  // between the question's wording and the region is the reader's to use.
+  const lift = (blk) => {
+    let y = blk.y;
+    while (y - 2 >= floorY && blank(blk.x, y - 2, blk.w, 2)) y -= 2;
+    return { ...blk, y, h: blk.h + (blk.y - y) };
+  };
+  // Otherwise the best blank block near the region: the topmost one wide and
+  // deep enough, and as tall as the paper allows, so the working needs neither
+  // a scroll bar nor a smaller type.
   let best = null;
   let bestScore = 0;
+  const need = Math.max(AREA_MIN, Math.min(rx1 - rx0, 420) * 0.55);
   const scanTo = Math.min(below, Math.round(PAGE_H) - 10);
   for (let y = ry0; y <= scanTo - 20; y += 2) {
     const block = widest(y, rx0, Math.max(rx1, rx0 + AREA_MIN)) || widest(y, rx1, right);
     if (!block) continue;
     const h = runH(block.x, block.y, block.w);
     if (h < 20) continue;
+    // Wide and deep enough to hold the working: the first such row wins, so
+    // the answer sits as close to its question as the page allows.
+    if (block.w >= need && h >= Math.max(50, (ry1 - ry0) * 0.45)) return lift({ ...block, h });
     const out = block.x > rx1 ? 0.7 : 1;
-    // Width counts for more than depth: a tall slot between two figures is
-    // worse than a shallow band under them, because lines cannot be short.
     const score = Math.pow(Math.min(block.w, 460), 1.6) * Math.min(h, 150) * out;
     if (score > bestScore) {
       bestScore = score;
       best = { ...block, h };
     }
   }
-  if (best) return best;
+  if (best) return lift(best);
   const h = Math.max(regionHeight(q), runH(fit.x, fit.y, fit.w));
   return { ...fit, h };
 }
 
 /**
- * Absolutely positions the boxes; returns true when everything fits in W ? H.
+ * Absolutely positions the boxes; returns true when everything fits in W × H.
  * With `strict`, a column box that would have to wrap its lines does not fit.
  */
 function place(els, plan, W, H, flow, x0, nowrap = false, strict = false) {
@@ -1222,7 +1245,7 @@ function regionHeightW(q) {
 const PART = /^\([a-h]\)$/;
 
 /**
- * Parts printed side by side ("(a)" ??"(b)" on one row of the question, the
+ * Parts printed side by side ("(a)" … "(b)" on one row of the question, the
  * first at the left margin): each part's boxes go in the column under its own
  * label. Null when the parts are printed one under another, or the boxes do not
  * open with those labels.
@@ -1330,7 +1353,7 @@ function pagePixels(img) {
 }
 
 /**
- * Left edge, in page points, of printed ink in the band `y0`?¦`y1` at or to the
+ * Left edge, in page points, of printed ink in the band `y0`…`y1` at or to the
  * right of `xFrom`. Null when that side of the band is blank (no figure there).
  */
 function figureLeft(qa, y0, y1, xFrom) {
