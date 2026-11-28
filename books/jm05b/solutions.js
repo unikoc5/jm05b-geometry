@@ -780,7 +780,7 @@ const UNDER = {
 const TALL = new Set(["q8", "q9", "q10", "q13"]);
 const FIVE = new Set(["q7", "q8", "q13"]);
 // A little smaller so a line that only just spills stays inside its blank and off the next question.
-const SCALE = { q8: 0.8, q10: 0.76, q11: 0.9, q12: 0.88 };
+const SCALE = { q8: 0.8, q10: 0.92, q11: 0.9, q12: 0.88 };
 for (const s of SOLUTIONS) {
   if (UNDER[s.id]) {
     s.ctlAt = UNDER[s.id];
