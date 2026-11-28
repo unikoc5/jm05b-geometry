@@ -331,9 +331,10 @@ export const SOLUTIONS = [
     boxes: [{
       bare: true,
       steps: [
-        pin(296, 82, 356, 98, "(a) Yes", { left: true }),
-        pin(300, 100, 360, 116, "(b) Yes", { left: true }),
-        pin(86, 137, 478, 155, "The uniform cross-section is a rectangle on top of a trapezium.", { left: true }),
+        pin(300, 86, 490, 102, "(a) Yes", { left: true }),
+        pin(300, 106, 490, 122, "(b) Yes", { left: true }),
+        pin(300, 126, 490, 142, "Uniform cross-section:", { left: true }),
+        pin(300, 142, 490, 158, "a rectangle on a trapezium.", { left: true }),
       ],
     }],
   },
@@ -348,7 +349,7 @@ export const SOLUTIONS = [
         VFE([250, 330], 12, 8, 18),
         VFE([346, 426], 6, 8, 12),
         VFE([442, 522], 5, 5, 8),
-        pin(290, 185, 410, 201, "$V + F - E = 2$"),
+        pin(180, 362, 420, 378, "$V + F - E = 2$"),
       ],
     }],
   },
@@ -357,7 +358,7 @@ export const SOLUTIONS = [
     id: "q26",
     boxes: [
       {
-        w: 300,
+        w: 165,
         steps: [
           t("In $\\triangle PQR$,"),
           m("\\angle QRP + \\angle RPQ + \\angle PQR = 180^\\circ", "∠ sum of △"),
@@ -368,7 +369,7 @@ export const SOLUTIONS = [
         ],
       },
       {
-        w: 300,
+        w: 165,
         steps: [
           t("In $\\triangle PRS$,"),
           m("\\angle SPR + \\angle PRS + \\angle PSR = 180^\\circ", "∠ sum of △"),
@@ -383,7 +384,7 @@ export const SOLUTIONS = [
     id: "q27",
     boxes: [
       {
-        w: 300,
+        w: 165,
         steps: [
           t("In $\\triangle ABD$,"),
           m("\\angle ABD + \\angle BDA + \\angle BAD = 180^\\circ", "∠ sum of △"),
@@ -394,7 +395,7 @@ export const SOLUTIONS = [
         ],
       },
       {
-        w: 300,
+        w: 165,
         steps: [
           t("In $\\triangle ACD$,"),
           m("\\angle CAD + \\angle ACD + \\angle CDA = 180^\\circ", "∠ sum of △"),
@@ -410,7 +411,7 @@ export const SOLUTIONS = [
     id: "q28",
     boxes: [
       {
-        w: 300,
+        w: 160,
         steps: [
           t("In $\\triangle PRS$,"),
           m("\\angle RPS + \\angle PRS + \\angle PSR = 180^\\circ", "∠ sum of △"),
@@ -420,7 +421,7 @@ export const SOLUTIONS = [
         ],
       },
       {
-        w: 300,
+        w: 160,
         steps: [
           t("In $\\triangle PQS$,"),
           m("\\angle QPS + \\angle PQS + \\angle PSQ = 180^\\circ", "∠ sum of △"),
@@ -437,7 +438,7 @@ export const SOLUTIONS = [
     id: "q29",
     boxes: [
       {
-        w: 300,
+        w: 230,
         steps: [
           h("(a)"),
           t("In $\\triangle PQR$,"),
@@ -454,7 +455,7 @@ export const SOLUTIONS = [
         ],
       },
       {
-        w: 300,
+        w: 230,
         steps: [
           h("(b)"),
           m("\\angle PQS = 34^\\circ + (y + 11^\\circ)"),
@@ -472,6 +473,7 @@ export const SOLUTIONS = [
     id: "q30",
     boxes: [
       {
+        w: 175,
         steps: [
           m("\\because \\angle CDE = \\angle ABC = 120^\\circ"),
           m("\\therefore 90^\\circ + x = 120^\\circ"),
@@ -479,6 +481,7 @@ export const SOLUTIONS = [
         ],
       },
       {
+        w: 175,
         steps: [
           t("In $\\triangle CDF$,"),
           m("\\angle CDF + \\angle CFD + \\angle FCD = 180^\\circ", "∠ sum of △"),
@@ -702,6 +705,7 @@ export const SOLUTIONS = [
     id: "q40",
     boxes: [
       {
+        w: 240,
         steps: [
           h("(a)"),
           t("In $\\triangle ABC$,"),
@@ -718,6 +722,7 @@ export const SOLUTIONS = [
         ],
       },
       {
+        w: 240,
         steps: [
           h("(b)"),
           t("In $\\triangle BCD$,"),
@@ -737,7 +742,7 @@ export const SOLUTIONS = [
     id: "q41",
     boxes: [
       {
-        w: 300,
+        w: 240,
         steps: [
           m("\\angle BAC = \\angle BAE - \\angle CAE"),
           m("= 90^\\circ - 58^\\circ"),
@@ -753,7 +758,7 @@ export const SOLUTIONS = [
         ],
       },
       {
-        w: 300,
+        w: 240,
         steps: [
           t("In $\\triangle ACD$,"),
           m("\\angle ACD + \\angle ADC + \\angle CAD = 180^\\circ", "∠ sum of △"),
@@ -780,12 +785,24 @@ const UNDER = {
 const TALL = new Set(["q8", "q9", "q10", "q13"]);
 const FIVE = new Set(["q7", "q8", "q13"]);
 // A little smaller so a line that only just spills stays inside its blank and off the next question.
-const SCALE = { q8: 0.8, q10: 0.92, q11: 0.9, q12: 0.88 };
+const SCALE = { q8: 0.8, q10: 0.92, q11: 0.9, q12: 0.88, q29: 0.78, q30: 0.75, q36: 0.82, q40: 0.62, q41: 0.65 };
+const LATER = {
+  q18: [32, 458], q19: [32, 572], q20: [32, 700], q21: [500, 378],
+  q22: [32, 530], q24: [32, 96], q25: [520, 300],
+  q26: [32, 468], q27: [32, 678], q28: [32, 108], q29: [32, 456], q30: [32, 592],
+  q32: [32, 108], q34: [32, 568], q36: [32, 198], q37: [32, 430],
+  q39: [40, 292], q40: [32, 516], q41: [32, 716],
+};
 for (const s of SOLUTIONS) {
   if (UNDER[s.id]) {
     s.ctlAt = UNDER[s.id];
     s.ctlRows = FIVE.has(s.id) ? 5 : 4;
     if (TALL.has(s.id)) s.pack = true;
+    if (SCALE[s.id]) s.scale = SCALE[s.id];
+  } else if (LATER[s.id]) {
+    s.ctlAt = LATER[s.id];
+    s.ctlRows = s.id === "q32" ? 5 : 4;
+    if (["q29", "q30", "q36", "q40", "q41"].includes(s.id)) s.pack = true;
     if (SCALE[s.id]) s.scale = SCALE[s.id];
   } else {
     s.ctlAt ??= "auto";
