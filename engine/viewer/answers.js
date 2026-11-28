@@ -423,19 +423,25 @@ export function answerArea(q, qa) {
   };
   // The answer rises to meet its question: blank paper between the wording and
   // the region is used, so a region printed low on the page leaves no gap. The
-  // rise is contiguous, so it can never hop over printed ink to a far band.
+  // rise is contiguous, so it can never hop over printed ink to a far band, and
+  // it only needs room for one line: a figure beside the region would otherwise
+  // pin the answer down.
   const floorY = Math.max(above, ry0 - 240);
+  const need = Math.max(AREA_MIN, Math.min(rx1 - rx0, 420) * 0.55);
   const rise = () => {
     let y = ry0;
-    while (y - 2 >= floorY && blank(rx0, y - 2, rx1 - rx0, 2)) y -= 2;
+    while (y - 2 >= floorY && blank(rx0, y - 2, Math.min(rx1 - rx0, need), 2)) y -= 2;
     return y;
   };
   // A clean region is the answer's home: it is where the book prints the labels
   // the working belongs to. It only grows over paper that is still free.
   if (blank(rx0, ry0, rx1 - rx0, ry1 - ry0)) {
     const y = rise();
-    const w = rx1 - rx0 + runW(rx1, y, ry1 - y);
-    return { x: rx0, y, w, h: ry1 - y + runH(rx0, ry1, w) };
+    const span = rx1 - rx0 + runW(rx1, y, ry1 - y);
+    // A figure beside the risen band narrows the answer to the free strip.
+    const strip = runW(rx0, y, Math.min(24, Math.max(8, ry1 - y)));
+    const w = Math.max(AREA_MIN, Math.min(span, Math.max(strip, AREA_MIN)));
+    return { x: rx0, y, w, h: Math.max(ry1 - y, runH(rx0, y, w)) };
   }
   // Once a block is chosen, it may still slide up over blank paper: the gap
   // between the question's wording and the region is the reader's to use.
@@ -449,7 +455,6 @@ export function answerArea(q, qa) {
   // a scroll bar nor a smaller type.
   let best = null;
   let bestScore = 0;
-  const need = Math.max(AREA_MIN, Math.min(rx1 - rx0, 420) * 0.55);
   const scanTo = Math.min(below, Math.round(PAGE_H) - 10);
   for (let y = ry0; y <= scanTo - 20; y += 2) {
     const block = widest(y, rx0, Math.max(rx1, rx0 + AREA_MIN)) || widest(y, rx1, right);
@@ -619,6 +624,7 @@ function ctlGrid(qa, h) {
 function placeCtl(qa, els, q, area, W) {
   const ctl = qa.querySelector(".ctl");
   const x0 = parseFloat(qa.style.left) || 0;
+  const y0 = parseFloat(qa.style.top) || 0;
   const count = ctl.querySelectorAll("button").length;
   // The scroll bar sits between the working and the buttons, never on the text.
   const bar = qa.querySelector(".qa-bar");
@@ -627,6 +633,18 @@ function placeCtl(qa, els, q, area, W) {
   if (bar) {
     bar.style.left = `${area.x - x0 + Math.min(W, Math.max(inkRight, 12)) + 2}px`;
     bar.style.height = `${Math.min(area.h, Math.max(inkFoot, 24))}px`;
+  }
+  // An authored button position wins: those questions keep their old look.
+  const parked = q && SOLUTION_BY_ID[q.id]?.ctlAt;
+  if (Array.isArray(parked)) {
+    ctl.style.setProperty("--rows", SOLUTION_BY_ID[q.id].ctlRows ?? count);
+    ctl.classList.toggle("side", false);
+    ctl.style.left = `${parked[0] - x0}px`;
+    ctl.style.top = `${parked[1] - y0}px`;
+    ctl.style.right = "auto";
+    ctl.style.visibility = "";
+    ctl.dataset.home = ctl.style.left;
+    return;
   }
   const spot = freeSpot(qa, q, ctl, area);
   // Until the page image loads there is no telling where blank paper is.
@@ -975,11 +993,14 @@ function fit(page, q, qa) {
   qa.classList.toggle("pack", !!sol.pack);
   const full = META[q.id].boxes.map((items, k) => ({ box: sol.boxes[k], items }));
   const pinned = sol.boxes.every((b) => b.bare);
-  // Answers pinned onto a printed grid keep the region itself: their cells are
-  // placed at page points, so the window may not move under them. It may only
-  // grow downwards, to keep the last row's padding from being clipped.
+  // A fixed answer keeps the printed region as it is and its buttons at the
+  // authored coordinates: the reader prefers that look for the first questions.
+  // A pinned answer keeps the region too, because its cells sit at page points;
+  // its window may only grow, to keep the last row's padding from being clipped.
   let area;
-  if (pinned) {
+  if (sol.fixed) {
+    area = { x: q.region[0], y: q.region[1], w: q.region[2] - q.region[0], h: regionHeight(q) };
+  } else if (pinned) {
     const span = answerArea(q, qa);
     area = {
       x: q.region[0],
@@ -1021,12 +1042,18 @@ function fit(page, q, qa) {
     return !!cols && place(renderPlan(inner, cols, q.id), cols, W, H, "col", area.x, false, true);
   };
   // The strip kept for the step buttons is given back when the working needs it.
-  const widths = area.w > 220 ? [area.w - CTL - 2, area.w - 4] : [area.w - 4];
+  // A fixed answer keeps the width the old layout gave it, so it looks the same.
+  const widths = sol.fixed
+    ? [answerRight(q, qa, 0, false)]
+    : area.w > 220
+      ? [area.w - CTL - 2, area.w - 4]
+      : [area.w - 4];
   // A whole answer at the book's size, then a shade smaller rather than a
   // scroll bar: the reader asked for one type size, not two or three. Below
   // about three quarters of the book's size it is too small to read, so there
-  // the answer scrolls instead.
-  for (const kk of [k, k * 0.94, k * 0.87]) {
+  // the answer scrolls instead. A fixed answer keeps the size it was given.
+  const steps = sol.fixed ? [k] : [k, k * 0.94, k * 0.87];
+  for (const kk of steps) {
     if (kk < 0.72) break;
     for (const W of widths) {
       // Stacked fractions keep their breathing room unless only the tight spacing fits.
@@ -1047,7 +1074,9 @@ function fit(page, q, qa) {
     }
   }
   inner.style.width = `${widths[0]}px`;
-  flowFit(q, qa, k, "scroll", area);
+  // A fixed answer falls back on the old path, so its look does not change.
+  if (sol.fixed) flowFit(q, qa, k, "scroll");
+  else flowFit(q, qa, k, "scroll", area, widths[0]);
 }
 
 /**
@@ -1068,7 +1097,7 @@ function applyArea(q, qa, area) {
  * the region as tall as the answer (growSheet() then opens the page below it);
  * "scroll" keeps the region and lets the answer scroll.
  */
-function flowFit(q, qa, k, mode, area) {
+function flowFit(q, qa, k, mode, area, width) {
   const sol = SOLUTION_BY_ID[q.id];
   const bar = mode === "scroll" ? BAR : 0;
   const inner = qa.querySelector(".qa-in");
@@ -1076,7 +1105,7 @@ function flowFit(q, qa, k, mode, area) {
   inner.style.setProperty("--k", k);
   const full = META[q.id].boxes.map((items, n) => ({ box: sol.boxes[n], items }));
   const draw = (wide) => {
-    const W = area ? area.w - CTL - 2 - bar : answerRight(q, qa, bar, wide);
+    const W = width ?? (area ? area.w - CTL - 2 - bar : answerRight(q, qa, bar, wide));
     inner.style.width = `${W}px`;
     const els = renderPlan(inner, full, q.id, true);
     let x = 0;

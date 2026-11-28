@@ -302,9 +302,13 @@ export const SOLUTIONS = [
         ],
       },
       {
+        // The page prints this part's label at the left margin, in a column of
+        // its own, so the sentence is split where it reads naturally instead of
+        // being squeezed onto one unbreakable line.
         steps: [
           h("(b)"),
-          t("$\\underline{\\text{The cross section obtained in (a)(i) is a uniform cross section.}}$"),
+          t("$\\underline{\\text{The cross section obtained in (a)(i)}}$"),
+          t("$\\underline{\\text{is a uniform cross section.}}$"),
         ],
       },
     ],
@@ -756,15 +760,34 @@ export const SOLUTIONS = [
   },
 ];
 
-// The step buttons find their own clear spot on the page (see answers.js), so
-// no question hard-codes where they sit. A few answers still pack their lines
-// tight or run a shade smaller so a step that only just spills stays inside
-// its blank and off the next question.
+// Q1–Q14 keep their original look, which the reader prefers: one vertical run
+// of step buttons under the question's number, and the working exactly in its
+// printed region. `fixed` turns off the automatic placement of both.
+const UNDER = {
+  q1: [32, 502], q2: [302, 502],
+  q3: [32, 662], q4: [302, 662],
+  q5: [32, 98], q6: [302, 98],
+  q7: [32, 300], q8: [302, 300],
+  q9: [32, 472], q10: [302, 472],
+  q11: [32, 624], q12: [302, 624],
+  q13: [32, 92], q14: [302, 92],
+};
+const FIVE = new Set(["q7", "q8", "q13"]);
+
+// Every other answer finds its own clear spot on the page (see answers.js), so
+// no question hard-codes where the working or the buttons go. A few still run a
+// shade smaller so a step that only just spills stays inside its blank.
 const TALL = new Set(["q8", "q9", "q10", "q13"]);
-const PACK = new Set([...TALL, "q29", "q30", "q36", "q40", "q41"]);
 const SCALE = { q8: 0.8, q10: 0.92, q11: 0.9, q12: 0.88, q29: 0.78, q30: 0.75, q36: 0.82, q40: 0.62, q41: 0.65 };
 for (const s of SOLUTIONS) {
-  s.ctlAt = "auto";
-  s.pack = true;
+  if (UNDER[s.id]) {
+    s.fixed = true;
+    s.ctlAt = UNDER[s.id];
+    s.ctlRows = FIVE.has(s.id) ? 5 : 4;
+    if (TALL.has(s.id)) s.pack = true;
+  } else {
+    s.ctlAt = "auto";
+    s.pack = true;
+  }
   if (SCALE[s.id]) s.scale = SCALE[s.id];
 }
