@@ -84,11 +84,18 @@ function triangle(svg, box, parts, { flip = false, names = [], ticks = false } =
   // Base angles beyond the base, read inwards from each corner; the third angle beyond its vertex.
   const out = flip ? -1 : 1;
   const by = L[1] + out * 22 + (flip ? 0 : 4);
-  tag(svg, L[0] - 4, by, pa.label, TINTS[0][1], "start");
-  tag(svg, R[0] + 4, by, pb.label, TINTS[1][1], "end");
+  if (R[0] - L[0] < 190) {
+    const midX = (L[0] + R[0]) / 2;
+    tag(svg, midX - 8, by, pa.label, TINTS[0][1], "end");
+    tag(svg, midX + 8, by, pb.label, TINTS[1][1], "start");
+  } else {
+    tag(svg, L[0] - 4, by, pa.label, TINTS[0][1], "start");
+    tag(svg, R[0] + 4, by, pb.label, TINTS[1][1], "end");
+  }
   const ay = A[1] - out * (flip ? 24 : 14);
-  tag(svg, A[0], ay, pc.label, good ? C.green : C.red);
-  if (!good) tag(svg, A[0], ay - out * 16, `room left: ${deg(left)}`, C.red, "middle", 12);
+  const ax = Math.max(x + 56, Math.min(x + w - 56, A[0]));
+  tag(svg, ax, ay, pc.label, good ? C.green : C.red);
+  if (!good) tag(svg, ax, ay - out * 16, `room left: ${deg(left)}`, C.red, "middle", 12);
   const nm = (s, px, py, anchor) => T(svg, px, py, s, { "text-anchor": anchor, "font-size": 15, "font-style": "italic", fill: C.ink });
   if (names[0]) nm(names[0], L[0] - 10, L[1] + 5, "end");
   if (names[1]) nm(names[1], R[0] + 10, R[1] + 5, "start");
@@ -315,10 +322,13 @@ function drawSolid(svg, solid, lean) {
   }
   const fr = solid.kind === "frustum";
   const col = fr ? C.grey : lean === 0 ? C.green : C.red;
-  T(svg, 470, 70, "axis (blue) and base:", { "font-size": 13, fill: C.ink });
-  T(svg, 470, 92, `${deg(between)}`, { "font-size": 22, "font-weight": 700, fill: col });
-  T(svg, 470, 116, lean === 0 ? "perpendicular" : "slanted", { "font-size": 13, fill: col });
-  if (fr) T(svg, 470, 136, "but the two ends differ in size", { "font-size": 13, fill: C.red });
+  T(svg, 464, 70, "axis (blue) and base:", { "font-size": 13, fill: C.ink });
+  T(svg, 464, 92, `${deg(between)}`, { "font-size": 22, "font-weight": 700, fill: col });
+  T(svg, 464, 116, lean === 0 ? "perpendicular" : "slanted", { "font-size": 13, fill: col });
+  if (fr) {
+    T(svg, 464, 136, "but the two ends", { "font-size": 13, fill: C.red });
+    T(svg, 464, 153, "differ in size", { "font-size": 13, fill: C.red });
+  }
 }
 
 function q20(root) {
